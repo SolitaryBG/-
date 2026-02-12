@@ -111,7 +111,7 @@
     <h1>Математическа Викторина</h1>
     
     <div id="stats-bar">
-        <div class="stat-box">Клас: <span id="current-grade">1</span></div>
+        <div class="stat-box"><span id="current-grade">1</span> клас</div>
         <div class="stat-box" id="timer-box">Време: <span id="timer">05:00</span></div>
     </div>
     
@@ -121,10 +121,19 @@
         <p id="message"></p>
     </div>
 
+    <div id="instruction-section" class="hidden">
+        <p style="font-size: 2rem; font-weight: bold; color: #3498db;">Натисни бутона Space, за да скочиш.</p>
+        <button id="start-game-btn" onclick="startGameAfterInstruction()" style="background-color: #2ecc71; color: white; border: none; padding: 15px 30px; margin-top: 2rem; border-radius: 8px; cursor: pointer; font-size: 1.1rem;">Старт</button>
+    </div>
+
+    <div id="countdown-section" class="hidden">
+        <p style="font-size: 1.5rem; font-weight: bold; color: #e67e22; margin-bottom: 2rem;">Приготви се да скачаш!</p>
+        <div style="font-size: 4rem; font-weight: bold; color: #e74c3c;" id="countdown-number">5</div>
+    </div>
+
     <div id="minigame-section" class="hidden">
-        <p style="font-weight: bold; color: #ff6600;">Браво! Прескочи 3 препятствия!</p>
+        <p id="minigame-win-text" style="font-weight: bold; color: #ff6600; display: none;">Браво! Премина всички препятствия!</p>
         <canvas id="gameCanvas" width="480" height="250"></canvas>
-        <p>Препятствия: <span id="score">0</span> / 3</p>
     </div>
 
     <div id="loading-section" class="hidden">
@@ -142,23 +151,25 @@
 <script>
     const questions = [
         { grade: 1, q: "Колко е 7 + 5?", options: ["11", "12", "13", "14"], correct: 1 },
-        { grade: 2, q: "Пресметни: 4.8", options: ["24", "32", "36", "40"], correct: 1 },
-        { grade: 3, q: "Колко е 150 - 65?", options: ["85", "75", "95", "65"], correct: 0 },
+        { grade: 2, q: "Пресметни: 4.8", options: ["24", "42", "36", "32"], correct: 3 },
+        { grade: 3, q: "Колко е 150 - 65?", options: ["95", "75", "85", "65"], correct: 2 },
         { grade: 4, q: "Колко е 1/4 от 100?", options: ["20", "25", "30", "50"], correct: 1 },
         { grade: 5, q: "Колко кв.см е лицето на правоъгълник със страни 6 см и 8 см?", options: ["14 кв.см", "48 кв.см", "28 кв.см", "24 кв.см"], correct: 1 },
         { grade: 6, q: "Пресметни: -5 + (-12)", options: ["7", "-7", "17", "-17"], correct: 3 },
-        { grade: 7, q: "Ако 2.х = 10, на колко е равно х?", options: ["2", "5", "8", "20"], correct: 1 },
-        { grade: 8, q: "Колко е корен квадратен от 144?", options: ["10", "11", "12", "14"], correct: 2 },
-        { grade: 9, q: "Реши: x² = 25", options: ["5", "10", "25", "50"], correct: 0 },
+        { grade: 7, q: "Намерете корена на уравнението (3.(x - 2) - 2.(x + 1) = 4)", options: ["x = 12", "x = 16", "x = 20", "x = 140"], correct: 0 },
+        { grade: 8, q: "(2.(x - 2) + 6= 3.x)", options: ["x = 10", "x = 8", "x = 2", "x = 12"], correct: 2 },
+        { grade: 9, q: "3.(x - 2) < 5.x + 4", options: [" x > - 5", "x < 5", "x > -4", "x > 8"], correct: 0 },
         { grade: 10, q: "На колко е равен синус от 90 градуса?", options: ["0", "0.5", "1", "-1"], correct: 2 }
     ];
 
     let currentStep = 0;
     let timerInterval;
-    let timeLeft = 300; 
+    let timeLeft = 40;
 
     const sections = {
         quiz: document.getElementById('quiz-section'),
+        instruction: document.getElementById('instruction-section'),
+        countdown: document.getElementById('countdown-section'),
         mini: document.getElementById('minigame-section'),
         load: document.getElementById('loading-section'),
         res: document.getElementById('result-section')
@@ -167,10 +178,12 @@
     function switchSection(name) {
         Object.keys(sections).forEach(s => sections[s].classList.add('hidden'));
         sections[name].classList.remove('hidden');
+        const hide = ['load', 'instruction', 'countdown', 'mini', 'res'].includes(name);
+        document.getElementById('stats-bar').classList.toggle('hidden', hide);
     }
 
     function startTimer() {
-        timeLeft = 120;
+        timeLeft = 40;
         updateTimerDisplay();
         clearInterval(timerInterval);
         timerInterval = setInterval(() => {
@@ -227,10 +240,23 @@
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     let gameRunning = false, obstaclesPassed = 0, isFinishing = false, waitingOnGround = false;
+    let totalObstaclesToPass = 0;
     let player = { x: 50, y: 170, width: 30, height: 30, color: '#e74c3c', vY: 0, isG: false };
     let obstacles = [];
-    const gravity = 0.8, groundY = 220, gameSpeed = 5;
+    const gravity = 0.4, groundY = 220;
+    let gameSpeed = 5;
+    let spawnRate = 1200;
     let img = new Image();
+
+    function getGameDifficulty() {
+        const level = currentStep + 1;
+        return {
+            speed: 3 + (level * 0.5),
+            spawnRate: Math.max(800, 1200 - (level * 80)),
+            minObstacleHeight: 20 + (level * 2),
+            maxObstacleHeight: 30 + (level * 5)
+        };
+    }
 
     function drawCube(x, y, w, h) {
         if (img.complete && img.naturalWidth > 0) {
@@ -260,25 +286,102 @@
     }
 
     function startMiniGame() {
-        switchSection('mini');
-        gameRunning = true;
-        obstaclesPassed = 0;
-        isFinishing = false;
-        waitingOnGround = false;
-        obstacles = [];
-        player.y = groundY - player.height;
-        player.vY = 0;
-        document.getElementById('score').innerText = "0";
-        img.src = 'cube.png';
-        updateGame();
-        spawnObstacle();
+        switchSection('instruction');
+    }
+
+    function startGameAfterInstruction() {
+        switchSection('countdown');
+        let countdown = 5;
+        document.getElementById('countdown-number').innerText = countdown;
+        
+        const countdownInterval = setInterval(() => {
+            countdown--;
+            if (countdown > 0) {
+                document.getElementById('countdown-number').innerText = countdown;
+            } else {
+                clearInterval(countdownInterval);
+                switchSection('mini');
+                gameRunning = true;
+                obstaclesPassed = 0;
+                totalObstaclesToPass = 0;
+                isFinishing = false;
+                waitingOnGround = false;
+                obstacles = [];
+                player.y = groundY - player.height;
+                player.vY = 0;
+                const difficulty = getGameDifficulty();
+                gameSpeed = difficulty.speed;
+                spawnRate = difficulty.spawnRate;
+                updateGame();
+                spawnObstacle();
+            }
+        }, 1000);
+    }
+
+    function drawObstacle(o) {
+        if (o.type === 0) {
+            ctx.fillStyle = '#c0392b';
+            ctx.beginPath();
+            ctx.moveTo(o.x, o.y + o.h);
+            ctx.lineTo(o.x + o.w / 2, o.y);
+            ctx.lineTo(o.x + o.w, o.y + o.h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#a93226';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        } else if (o.type === 1) {
+            const g = ctx.createLinearGradient(o.x, o.y, o.x, o.y + o.h);
+            g.addColorStop(0, '#34495e');
+            g.addColorStop(1, '#2c3e50');
+            ctx.fillStyle = g;
+            ctx.fillRect(o.x, o.y, o.w, o.h);
+            ctx.strokeStyle = '#1a252f';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(o.x, o.y, o.w, o.h);
+        } else {
+            ctx.fillStyle = '#e67e22';
+            ctx.beginPath();
+            ctx.moveTo(o.x + 3, o.y);
+            ctx.lineTo(o.x + o.w - 3, o.y);
+            ctx.arcTo(o.x + o.w, o.y, o.x + o.w, o.y + 3, 3);
+            ctx.lineTo(o.x + o.w, o.y + o.h - 3);
+            ctx.arcTo(o.x + o.w, o.y + o.h, o.x + o.w - 3, o.y + o.h, 3);
+            ctx.lineTo(o.x + 3, o.y + o.h);
+            ctx.arcTo(o.x, o.y + o.h, o.x, o.y + o.h - 3, 3);
+            ctx.lineTo(o.x, o.y + 3);
+            ctx.arcTo(o.x, o.y, o.x + 3, o.y, 3);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+
+    function getRandomHeight(difficulty) {
+        return Math.random() * (difficulty.maxObstacleHeight - difficulty.minObstacleHeight) + difficulty.minObstacleHeight;
     }
 
     function spawnObstacle() {
         if (!gameRunning || isFinishing) return;
-        let h = Math.random() * 30 + 20;
-        obstacles.push({ x: canvas.width, y: groundY - h, w: 20, h: h, p: false });
-        if (obstaclesPassed + obstacles.length < 4) setTimeout(spawnObstacle, 1200);
+        const difficulty = getGameDifficulty();
+        const pattern = Math.floor(Math.random() * 3);
+        
+        if (pattern === 0) {
+            let h = getRandomHeight(difficulty);
+            obstacles.push({ x: canvas.width + 100, y: groundY - h, w: 20, h: h, p: false, type: Math.floor(Math.random() * 3) });
+            totalObstaclesToPass++;
+        } else if (pattern === 1) {
+            let h1 = getRandomHeight(difficulty), h2 = getRandomHeight(difficulty);
+            obstacles.push({ x: canvas.width + 100, y: groundY - h1, w: 20, h: h1, p: false, type: Math.floor(Math.random() * 3) });
+            obstacles.push({ x: canvas.width + 130, y: groundY - h2, w: 20, h: h2, p: false, type: Math.floor(Math.random() * 3) });
+            totalObstaclesToPass += 2;
+        } else {
+            let h1 = getRandomHeight(difficulty), h2 = getRandomHeight(difficulty);
+            obstacles.push({ x: canvas.width + 100, y: groundY - h1, w: 20, h: h1, p: false, type: 1 });
+            obstacles.push({ x: canvas.width + 100, y: groundY - h1 - h2 - 10, w: 20, h: h2, p: false, type: Math.floor(Math.random() * 2) * 2 });
+            totalObstaclesToPass += 2;
+        }
+        
+        if (totalObstaclesToPass < 6) setTimeout(spawnObstacle, spawnRate);
     }
 
     function updateGame() {
@@ -286,8 +389,26 @@
         let animationId = requestAnimationFrame(updateGame);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
+        // Draw sky gradient
+        const gradient = ctx.createLinearGradient(0, 0, 0, groundY);
+        gradient.addColorStop(0, '#87CEEB');
+        gradient.addColorStop(1, '#E0F6FF');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, canvas.width, groundY);
+        
+        // Draw ground with grass
         ctx.fillStyle = '#2ecc71';
-        ctx.fillRect(0, groundY, canvas.width, 30);
+        ctx.fillRect(0, groundY, canvas.width, 20);
+        
+        // Draw grass texture
+        ctx.fillStyle = '#27ae60';
+        for (let i = 0; i < canvas.width; i += 20) {
+            ctx.fillRect(i, groundY, 10, 5);
+        }
+        
+        // Draw dirt under grass
+        ctx.fillStyle = '#8B7355';
+        ctx.fillRect(0, groundY + 20, canvas.width, 10);
 
         player.vY += gravity;
         player.y += player.vY;
@@ -312,8 +433,7 @@
         for (let i = obstacles.length - 1; i >= 0; i--) {
             let o = obstacles[i];
             if (!waitingOnGround) o.x -= gameSpeed;
-            ctx.fillStyle = '#34495e';
-            ctx.fillRect(o.x, o.y, o.w, o.h);
+            drawObstacle(o);
 
             if (player.x < o.x + o.w && player.x + player.width > o.x &&
                 player.y < o.y + o.h && player.y + player.height > o.y) {
@@ -324,23 +444,26 @@
             if (o.x + o.w < player.x && !o.p) {
                 o.p = true;
                 obstaclesPassed++;
-                document.getElementById('score').innerText = obstaclesPassed;
-                if (obstaclesPassed >= 3) isFinishing = true;
+                if (obstaclesPassed >= totalObstaclesToPass) isFinishing = true;
             }
         }
     }
 
     function handleMiniGameWin() {
+        document.getElementById('minigame-win-text').style.display = 'block';
         currentStep++;
         if (currentStep < questions.length) {
-            switchSection('load');
-            setTimeout(loadQuestion, 3000); // 3 секунди зареждане
+            setTimeout(() => {
+                switchSection('load');
+                document.getElementById('minigame-win-text').style.display = 'none';
+                setTimeout(loadQuestion, 3000); // 3 секунди зареждане
+            }, 1500);
         } else {
             showEndGame(true);
         }
     }
 
-    function jump() { if (gameRunning && player.isG && !waitingOnGround) player.vY = -12; }
+    function jump() { if (gameRunning && player.isG && !waitingOnGround) player.vY = -10; }
     document.addEventListener('keydown', e => { if(e.code==='Space') { e.preventDefault(); jump(); }});
     canvas.addEventListener('touchstart', e => { e.preventDefault(); jump(); }, {passive:false});
 
